@@ -52,6 +52,10 @@ export function socketHandler(io) {
         console.log(socket.rooms);
       });
 
+      socket.on("add_reaction", (message, userId, reaction) => {
+        
+      })
+
       socket.on("send_message", async ({ conversationId, message, sender }) => {
 
         const otherUsers = await pool.query(

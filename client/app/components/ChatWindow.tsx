@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { getMessages, sendMessages } from "../services/messages.services";
+import { getMessages, sendMessages, addReaction, removeReaction } from "../services/messages.services";
 import { useDispatch, useSelector } from "react-redux";
 import { socket } from "../services/socket";
 import { RootState } from "../redux/store";
@@ -17,6 +17,7 @@ import { uploadImage } from "../services/upload.services";
 import { playNotificationSound } from "../services/notification.service";
 import ImageViewer from "./ImageViewer";
 import { LoaderCircle, Check, X } from "lucide-react";
+import { reactions } from "../helpers/emoji";
 
 type Participant = {
   id: string;
@@ -45,6 +46,11 @@ type ReplyMessage = {
   type: "text" | "sticker" | "image";
 };
 
+type MessageReactions = {
+    reaction: string;
+    user_id: string;
+}
+
 type Message = {
   id: string;
   type: "text" | "sticker" | "image";
@@ -59,6 +65,7 @@ type Message = {
   }[];
   reply_to?: string;
   reply?: ReplyMessage;
+  reactions?: MessageReactions[];
 };
 
 type TypingUser = {
@@ -68,6 +75,7 @@ type TypingUser = {
 };
 
 export default function ChatWindow( {selectedChat} : ChatWindowProps) {
+    const [reactionsOpenFor, setIsReactionsOpenFor] = useState<string | null>(null);
     const [replyTo, setReplyTo] = useState<Message | null>(null);
     const [openedImage, setOpenedImage] = useState<string | null>(null);
     const [message, setMessage] = useState<string>("");
@@ -277,7 +285,6 @@ const shouldAutoScrollRef = useRef(true);
             socket.emit("mark_read", {conversationId: selectedChat?.id});
             dispatch(clearUnread(selectedChat.id));
         }, [selectedChat])
-        console.log(messageNotifications, "TEST");
 
         const toggleStickers = () =>{
             setIsStickerOpen((s) => !s)
@@ -426,8 +433,6 @@ useEffect(() => {
                     message: newMessage,
                     sender: user.id,
                 });
-
-                // setMessages(prev => [...prev, newMessage]);
 
                 setIsStickerOpen(false);
                 setMessage("");
@@ -637,6 +642,52 @@ useEffect(() => {
 
         const finishedLoading = pendingImages.some(image => image.status === "uploading");
 
+        type Reaction = {
+            message_id: string;
+            user_id: string;
+            reaction: string;
+        }
+
+        const handleReactionAdded = (reaction: Reaction) => {
+                setMessages(prev =>
+                    prev.map(msg => {
+                        if(msg.id !== reaction.message_id){
+                            return msg
+                        }
+                        const changeReaction = msg.reactions?.filter(
+                            r => r.user_id !== reaction.user_id) || []
+                            return {
+                                ...msg,
+                                reactions: [...changeReaction, reaction]
+                            };
+                    })
+                );
+        };
+
+        // const handleReactionRemoved = (reaction: Reaction) => {
+        //      setMessages(prev =>
+        //             prev.map(msg => {
+        //                 if(msg.id !== reaction.message_id){
+        //                     return msg
+        //                 }
+        //                     return {
+        //                         ...msg,
+        //                         reactions: msg.reactions?.filter((r)=>(
+        //                             r.user_id !== reaction.user_id ||
+        //                             r.reaction !== reaction.reaction))
+        //                     };
+        //             })
+        //         );
+        // }
+
+        useEffect(() => {
+            socket.on("reaction_added", handleReactionAdded);
+
+            return () => {
+                socket.off("reaction_added", handleReactionAdded);
+            };
+        }, []);
+
     return(
         <div className="flex w-full h-full">
                 {!selectedChat
@@ -683,13 +734,16 @@ useEffect(() => {
                                         </span>
                                     </div>
                                 )}
-                                        <div className="group relative">
-                                <div key={m.id}
-                                className={`flex p-2 ${m.sender_id === user.id 
-                                    ? "justify-end" 
-                                    : "justify-start"
-                                }`}
-                                >
+                                <div className="group relative"
+                                   onMouseLeave={() => {
+                                        setIsReactionsOpenFor(null);
+                                    }}>
+                                    <div key={m.id}
+                                    className={`flex p-2 ${m.sender_id === user.id 
+                                        ? "justify-end" 
+                                        : "justify-start"
+                                    }`}
+                                    >
                                 <div
                                  className={`overflow-x-hidden max-w-[500px] ${m.sender_id === user.id 
                                     ? "bg-white mb-3 max-w-[50%] px-3 py-2 rounded-lg text-black" 
@@ -760,18 +814,49 @@ useEffect(() => {
                                     ))}
                                     </div>
                                 )}
-                                {/* <div className="flex justify-between mt-1"> */}
+                                {reactionsOpenFor === m.id && (
+                                    <div
+                                     className="absolute bg-gray-600 rounded-lg mb-2 z-50 bg-black rounded-lg p-2 flex gap-1 right-2 -top-10"
+                                     onMouseLeave={() => {
+                                        if (reactionsOpenFor === m.id) {
+                                            setIsReactionsOpenFor(null);
+                                        }
+                                    }}
+                                     >
+                                    {reactions.map((reaction) => (
+                                            <button
+                                            key={reaction.name}
+                                            className="hover:cursor-pointer"
+                                            onClick={() =>{
+                                                addReaction({
+                                                    messageId: m.id,
+                                                    reaction: reaction.emoji
+                                                })
+                                            }}
+                                            >
+                                                {reaction.emoji}
+                                            </button>
+                                    ))}
+                                    </div>
+                                )}
                                 <div
-                                    className="opacity-0 text-sm text-white absolute w-[40px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 right-2 bg-gray-500"
+                                    className="opacity-0 text-sm text-white absolute w-[45px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 right-2 bg-gray-500"
                                 >
-                                    <button
-                                        onClick={( () => setReplyTo(m) )}
-                                        className="hover:cursor-pointer"
-                                    >
-                                    ↩
-                                    </button>
+                                    <div className="flex justify-between">
+                                        <button
+                                             onClick={( () => setReplyTo(m) )}
+                                             className="hover:cursor-pointer h-full w-full hover:bg-gray-400"
+                                        >
+                                            ↩
+                                        </button>
+                                        <button
+                                        className="hover:bg-gray-400 hover:cursor-pointer"
+                                        onClick={ () => {setIsReactionsOpenFor(prev => prev === m.id ? null : m.id)} }
+                                        >
+                                            🙂
+                                        </button>
+                                    </div>
                                 </div>
-                                {/* </div> */}
                                 <div className="flex">
                                  {m.sender_id === user.id && (
                                     <span className="mr-4 text-xs text-blue-500">
@@ -787,6 +872,20 @@ useEffect(() => {
                                 </span>
                                 </div>
                                 </div>
+                                {m.reactions && (
+                                <div className="justify-end flex">
+                                    <div className="gap-1 z-51 -mt-[30px] mr-[10px]">
+                                        {m.reactions.map((r) => (
+                                            <span
+                                             key={r.user_id}
+                                             className="bg-blue-300 flex w-[30px] h-[30px] justify-center items-center rounded-lg"
+                                             >
+                                                {r.reaction}
+                                            </span>
+                                    ))}
+                                    </div>
+                                </div>
+                                )}
                                 </div>
                                 </div>
                             )})

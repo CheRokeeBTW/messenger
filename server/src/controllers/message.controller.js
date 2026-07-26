@@ -1,4 +1,5 @@
 import { pool } from "../config/db.js";
+import { socketHandler } from "../sockets/socketHandler.js";
 
 export async function sendMessage(req, res) {
   try {
@@ -147,6 +148,19 @@ export async function getMessages(req, res) {
     }
 
       message.attachments = attachments.rows;
+
+      const reactions = await pool.query(
+        `
+        SELECT reaction, user_id
+        FROM message_reactions
+        WHERE message_id = $1
+        ORDER BY created_at ASC
+        `,
+        [message.id]
+      );
+
+      message.reactions = reactions.rows
+
     }
 
     res.json(messages.rows);
@@ -154,5 +168,82 @@ export async function getMessages(req, res) {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Server error" });
+  }
+};
+
+export async function addReaction(req, res) {
+  try {
+    const { id: messageId } = req.params;
+    const { reaction } = req.body;
+    const userId = req.user.userId;
+
+    if (!reaction) {
+      return res.status(400).json({
+        message: "Reaction is required"
+      });
+    }
+
+    const result = await pool.query(
+      `
+      INSERT INTO message_reactions
+        (message_id, user_id, reaction)
+      VALUES
+        ($1, $2, $3)
+      ON CONFLICT (message_id, user_id)
+      DO UPDATE SET reaction = EXCLUDED.reaction
+      RETURNING *
+      `,
+      [messageId, userId, reaction]
+    );
+
+    const io = req.app.get("io");
+
+    io.emit("reaction_added", result.rows[0]);
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Server error"
+    });
+  }
+}
+
+
+export async function removeReaction(req, res) {
+  try {
+    const { id: messageId } = req.params;
+    const { reaction } = req.body;
+    const userId = req.user.userId;
+
+    await pool.query(
+      `
+      DELETE FROM message_reactions
+      WHERE message_id = $1
+        AND user_id = $2
+        AND reaction = $3
+      `,
+      [messageId, userId, reaction]
+    );
+
+    const io = req.app.get("io");
+
+    io.emit("reaction_removed", {
+      message_id: messageId,
+      user_id: userId,
+      reaction: reaction
+    });
+
+    res.json({
+      message: "Reaction removed"
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Server error"
+    });
   }
 }

@@ -41,3 +41,41 @@ export async function sendMessages( {
 
     return res.json();
 };
+
+export async function addReaction({
+  messageId,
+  reaction
+} : {
+  messageId: string,
+  reaction: string
+}){
+  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/messages/${messageId}/reactions`,{
+    method: "POST",
+    headers: { "Content-Type":"application/json" },
+    credentials: "include",
+    body: JSON.stringify({ reaction })
+  });
+
+  if(!res.ok) throw new Error();
+
+  return res.json();
+}
+
+export async function removeReaction({
+  messageId,
+  reaction
+} : {
+  messageId: string,
+  reaction: string
+}){
+  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/messages/${messageId}/reactions`,{
+    method: "DELETE",
+    headers: { "Content-Type":"application/json" },
+    credentials: "include",
+    body: JSON.stringify({ reaction })
+  });
+
+  if(!res.ok) throw new Error();
+
+  return res.json();
+}

@@ -13,7 +13,6 @@ import userRoutes from './routes/users.routes.js';
 import stickerRoutes from "./routes/sticker.routes.js";
 import uploadRoutes from './routes/upload.routes.js';
 
-
 async function testDB() {
   try {
     const result = await pool.query("SELECT NOW()");
@@ -77,6 +76,8 @@ const io = new Server(server, {
 });
 
 console.log("CLIENT_URL:", process.env.CLIENT_URL);
+
+app.set("io", io);
 
 socketHandler(io);
 
