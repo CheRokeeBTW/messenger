@@ -750,8 +750,23 @@ useEffect(() => {
                                     : "bg-blue-500 mb-3 max-w-[50%] px-3 py-2 rounded-lg"
                                 }`}>
                                 <span className="break-words">
+                                    {m.reply && (
+                                        <div
+                                         className="border-l-3 border-blue-400 bg-blue-100 rounded-sm"
+                                        >
+                                        <div className="mx-3 py-2">
+                                        <p className="text-blue-400">
+                                            {m.reply?.sender_name}
+                                        </p>
+                                        <p>
+                                            {m.reply?.content}
+                                        </p>
+                                        </div>
+                                        </div>
+                                    )}
                                 {m.type === "text" && (
-                                   split.map((w, index) => {
+                                     <div className="break-words">
+                                   {split.map((w, index) => {
                                     const href = w.includes('http') ? w : `https://${w}`;
                                         return(
                                             isURL(w) ? (
@@ -769,32 +784,16 @@ useEffect(() => {
                                                 {w}{" "}
                                                 </a>
                                             ) : (
-                                                <div className="flex flex-col">
-                                                <span>
-                                                    {m.reply && (
-                                                        <div
-                                                         className="border-l-3 border-blue-400 bg-blue-100 rounded-sm"
-                                                        >
-                                                        <div className="mx-3 py-2">
-                                                        <p className="text-blue-400">
-                                                            {m.reply?.sender_name}
-                                                        </p>
-                                                        <p>
-                                                            {m.reply?.content}
-                                                        </p>
-                                                        </div>
-                                                        </div>
-                                                    )}
-                                                </span>
                                                 <span
                                                 key={index}
                                                 className="mt-1"
                                                 >
                                                     {w} {" "}
                                                 </span>
-                                                </div>
                                             )
-                                    )}))}
+                                    )})}
+                                    </div>
+                                    )}
                                 {m.type === "sticker" && (
                                     <img
                                         src={m.content}
@@ -816,7 +815,9 @@ useEffect(() => {
                                 )}
                                 {reactionsOpenFor === m.id && (
                                     <div
-                                     className="absolute bg-gray-600 rounded-lg mb-2 z-50 bg-black rounded-lg p-2 flex gap-1 right-2 -top-10"
+                                     className={`absolute bg-gray-600 rounded-lg mb-2 z-50 bg-black rounded-lg p-2 flex gap-1 -top-10 ${m.sender_id === user.id
+                                    ? "right-2"
+                                    : "left-2"}`}
                                      onMouseLeave={() => {
                                         if (reactionsOpenFor === m.id) {
                                             setIsReactionsOpenFor(null);
@@ -840,7 +841,9 @@ useEffect(() => {
                                     </div>
                                 )}
                                 <div
-                                    className="opacity-0 text-sm text-white absolute w-[45px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 right-2 bg-gray-500"
+                                    className={`opacity-0 bg-gray-500 text-sm text-white absolute w-[45px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 ${m.sender_id === user.id
+                                    ? "right-2"
+                                    : "left-2"}`}
                                 >
                                     <div className="flex justify-between">
                                         <button
@@ -873,8 +876,10 @@ useEffect(() => {
                                 </div>
                                 </div>
                                 {m.reactions && (
-                                <div className="justify-end flex">
-                                    <div className="gap-1 z-51 -mt-[30px] mr-[10px]">
+                                <div className=" flex">
+                                    <div className={`flex gap-0.5 z-51 -mt-[30px] mr-[10px] ${m.sender_id === user.id
+                                    ? "mr-[10px] ml-auto"
+                                    : "ml-[10px]"}`}>
                                         {m.reactions.map((r) => (
                                             <span
                                              key={r.user_id}
