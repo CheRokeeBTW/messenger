@@ -4,7 +4,7 @@ import { getMessages, sendMessages, addReaction, removeReaction } from "../servi
 import { useDispatch, useSelector } from "react-redux";
 import { socket } from "../services/socket";
 import { RootState } from "../redux/store";
-import { incrementUnread, clearUnread, setLastMessage } from "../redux/slices/chatSlice";
+import { incrementUnread, clearUnread, setLastMessage, setLoadingChats } from "../redux/slices/chatSlice";
 import Image from "next/image";
 import sendImg from "../../public/Send_icon.svg.png";
 import Stickers from "./Stickers";
@@ -88,6 +88,7 @@ export default function ChatWindow( {selectedChat} : ChatWindowProps) {
     const [cursor, setCursor] = useState<string | null>(null);
     const [isFetching, setIsFetching] = useState(false);
     const onlineUsers = useSelector((state: RootState) => state.online.users);
+    const isLoadingChats = useSelector((state: RootState) => state.chat.isLoadingChats);
     // const chats = useSelector((state: RootState) => state.chat.chats)
     const dispatch = useDispatch();
     const router = useRouter();
@@ -101,137 +102,44 @@ export default function ChatWindow( {selectedChat} : ChatWindowProps) {
     const [search, setSearch] = useState("");
     const lastMessageRef = useRef<HTMLDivElement>(null);
     const [date, setDate] = useState<string>("");
-
-const getDate = (time: string) => {
-    const timeZone = "Europe/Moscow";
-
-    const messageDate = new Intl.DateTimeFormat("en-CA", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    }).format(new Date(time));
-
-    const today = new Intl.DateTimeFormat("en-CA", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    }).format(new Date());
-
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const yesterdayDate = new Intl.DateTimeFormat("en-CA", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    }).format(yesterday);
-
-    if (messageDate === today) return "Today";
-    if (messageDate === yesterdayDate) return "Yesterday";
-
-    return new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        month: "long",
-        day: "numeric",
-    }).format(new Date(time));
-};
-
-    console.log("SOCKET ID", socket.id);
-    const otherUserId = otherUser?.id;
-    const messageNotifications = useSelector((state: RootState) => state.chat.unreadMessages);
+    const [isLoading, setIsloading] = useState<boolean>(false);
 
     useEffect(() => {
-        selectedChatRef.current = selectedChat;
-    }, [selectedChat]);
+        console.log("SETTING UP SOCKET LISTENER");
 
-    const getTime = (time: string) => {
-        return new Intl.DateTimeFormat("ru-RU", {
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: "Europe/Moscow",
-        }).format(new Date(time));
-    };
-
-    useEffect(() => {
-        if (!selectedChat?.id) return;
-
-        console.log("JOINING ROOM", selectedChat.id);
-
-        socket.emit("join_conversation", selectedChat.id);
-    }, [selectedChat]);
-
-      const scrollToBottom = () => {
-            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-        };
-
-    console.log(otherUserId, "other user");
-
-    const isNearBottom = (el: any) => {
-        return el.scrollHeight - el.scrollTop - el.clientHeight < 500;
-    };
-
-        useEffect(() => {
-            if (!selectedChat) return;
-            scrollToBottom();
-            const load = async () => {
-                const res = await getMessages(selectedChat.id);
-
-                setMessages(res.slice().reverse());
-
-                const last = res[res.length - 1];
-                setCursor(last?.created_at);
-
-                setTimeout(() => {
-                    messagesEndRef.current?.scrollIntoView();
-                }, 0);
-            };
-
-            load();
-}, [selectedChat]);
-
-const shouldAutoScrollRef = useRef(true);
-
-        useEffect(() => {
         socket.on("receive_message", ({ conversationId, message }) => {
-            
+            console.log('RECEIVE_MESSAGE EVENT:', conversationId, message);
+                
             if (document.hidden) {
                 playNotificationSound();
             };
 
             if (selectedChatRef.current?.id !== conversationId) return
-            
+                
             socket.emit("mark_read", {
                 conversationId,
             });
-            
+                
             const container = messagesEndRef.current?.parentElement;
-                    shouldAutoScrollRef.current =
-            container ? isNearBottom(container) : false;
-            
+            shouldAutoScrollRef.current = container ? isNearBottom(container) : false;
 
             setMessages(prev => [...prev, message]);
-    
-            console.log('READ')
-
         });
 
             return () => {
                 socket.off("receive_message");
             };
         }, []);
-
+        
         useEffect(() => {
-    if (shouldAutoScrollRef.current) {
+        if (shouldAutoScrollRef.current) {
         messagesEndRef.current?.scrollIntoView({
             behavior: "smooth",
             block: "end",
         });
-    }
-}, [messages]);
-
+        }
+        }, [messages]);
+        
         useEffect(() => {
             const handleNotification = ({
             conversationId,
@@ -246,7 +154,7 @@ const shouldAutoScrollRef = useRef(true);
                 dispatch(incrementUnread(conversationId));
                 playNotificationSound();
             };
-
+        
             dispatch(
                 setLastMessage({
                 conversationId,
@@ -259,7 +167,7 @@ const shouldAutoScrollRef = useRef(true);
                 socket.off("message_notification", handleNotification);
             }
         }, []);
-
+        
         useEffect(() => {
             if(!selectedChat) return
             scrollToBottom();
@@ -279,23 +187,23 @@ const shouldAutoScrollRef = useRef(true);
             
             getChats();
         }, [selectedChat]);
-
+        
         useEffect(() => {
             if (!selectedChat?.id) return;
             socket.emit("mark_read", {conversationId: selectedChat?.id});
             dispatch(clearUnread(selectedChat.id));
-        }, [selectedChat])
-
-        const toggleStickers = () =>{
+        }, [selectedChat]);
+        
+        const toggleStickers = () => {
             setIsStickerOpen((s) => !s)
-        }
-
+        };
+        
         useEffect(() => {
             const handleMessagesRead = ({ conversationId, userId } : {conversationId: string | number | undefined, userId: string}) => {
                 if (selectedChatRef.current?.id !== conversationId) return;
-
+        
                 console.log('WORKS')
-
+        
                 setMessages(prev =>
                     prev.map(msg => {
                         if (!msg.read_by?.includes(userId)) {
@@ -308,15 +216,160 @@ const shouldAutoScrollRef = useRef(true);
                     })
                 );
             };
-
-            
-
+        
             socket.on("messages_read", handleMessagesRead);
-
+        
             return () => {
                 socket.off("messages_read", handleMessagesRead);
             };
         }, []);
+
+    useEffect(() => {
+        if (!selectedChat?.id) return;
+
+        console.log("JOINING ROOM", selectedChat.id);
+
+        socket.emit("join_conversation", selectedChat.id);
+    }, [selectedChat]);
+
+    const getDate = (time: string) => {
+        const timeZone = "Europe/Moscow";
+
+        const messageDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).format(new Date(time));
+
+        const today = new Intl.DateTimeFormat("en-CA", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).format(new Date());
+
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const yesterdayDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).format(yesterday);
+
+        if (messageDate === today) return "Today";
+        if (messageDate === yesterdayDate) return "Yesterday";
+
+        return new Intl.DateTimeFormat("en-US", {
+            timeZone,
+            month: "long",
+            day: "numeric",
+        }).format(new Date(time));
+    };
+
+    console.log("SOCKET ID", socket.id);
+    const otherUserId = otherUser?.id;
+    const messageNotifications = useSelector((state: RootState) => state.chat.unreadMessages);
+
+    useEffect(() => {
+        selectedChatRef.current = selectedChat;
+    }, [selectedChat]);
+
+    //kinda need to add typing effect for users
+    useEffect(() => {
+        const handleUserTyping = (data: TypingUser) => {
+            console.log("TYPING DATA", data);
+            if (selectedChatRef.current?.id !== data.conversationId) {
+                return;
+            }
+            if (user.id === data.id) return;
+            setTypingUsers((prev) => {
+            if (prev.find(u => u.id === data.id)) return prev;
+            return [...prev, data];
+        });
+        };
+    
+        const handleUserStopTyping = ({conversationId, userId} : {conversationId: string, userId: string}) => {
+            setTypingUsers((prev) => prev.filter((u) => u.id !== userId));
+        };
+        
+        socket.on("user_typing", handleUserTyping);
+        socket.on("user_stop_typing", handleUserStopTyping);
+        
+        return () => {
+            socket.off("user_typing", handleUserTyping);
+            socket.off("user_stop_typing", handleUserStopTyping);
+        };
+    }, []);
+    
+    useEffect(() => {
+        if (!selectedChat) return;
+        scrollToBottom();
+        const load = async () => {
+            setIsloading(true);
+            try{
+            const res = await getMessages(selectedChat.id);
+
+            setMessages(res.slice().reverse());
+
+            const last = res[res.length - 1];
+            setCursor(last?.created_at);
+
+            setTimeout(() => {
+                messagesEndRef.current?.scrollIntoView();
+            }, 0);
+            } catch (error) {
+                console.error(error);
+            } finally {
+                setIsloading(false);
+            }
+            };
+
+            load();
+    }, [selectedChat]);
+
+    useEffect(() => {
+        lastMessageRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "end"
+        });
+    }, [messages]);
+
+    useEffect(() => {
+        setTypingUsers([]);
+    }, [selectedChat?.id]);
+
+    useEffect(() => {
+        socket.on("reaction_added", handleReactionAdded);
+    
+        return () => {
+            socket.off("reaction_added", handleReactionAdded);
+        };
+    }, []);
+
+    const getTime = (time: string) => {
+        return new Intl.DateTimeFormat("ru-RU", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Europe/Moscow",
+        }).format(new Date(time));
+    };
+
+      const scrollToBottom = () => {
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        };
+
+    console.log(otherUserId, "other user");
+
+    const isNearBottom = (el: any) => {
+        return el.scrollHeight - el.scrollTop - el.clientHeight < 500;
+    };
+
+const shouldAutoScrollRef = useRef(true);
+
+console.log("REGISTERING RECEIVE_MESSAGE LISTENER");
 
         const scrollToBottomIfNeeded = () => {
         const container = messagesEndRef.current?.parentElement;
@@ -407,13 +460,6 @@ const shouldAutoScrollRef = useRef(true);
     }
 };
 
-useEffect(() => {
-    lastMessageRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "end"
-    });
-}, [messages]);
-
         const handleSendSticker = async (url: string) => {
             try{
                 if (!selectedChat?.id) return;
@@ -461,36 +507,7 @@ useEffect(() => {
             }
         }
 
-        useEffect(() => {
-    setTypingUsers([]);
-}, [selectedChat?.id]);
 
-        //kinda need to add typing effect for users
-        useEffect(() => {
-            const handleUserTyping = (data: TypingUser) => {
-                console.log("TYPING DATA", data);
-                if (selectedChatRef.current?.id !== data.conversationId) {
-                    return;
-                }
-                if (user.id === data.id) return;
-                setTypingUsers((prev) => {
-                if (prev.find(u => u.id === data.id)) return prev;
-                return [...prev, data];
-            });
-            };
-
-           const handleUserStopTyping = ({conversationId, userId} : {conversationId: string, userId: string}) => {
-                setTypingUsers((prev) => prev.filter((u) => u.id !== userId));
-            };
-
-            socket.on("user_typing", handleUserTyping);
-            socket.on("user_stop_typing", handleUserStopTyping);
-
-            return () => {
-                socket.off("user_typing", handleUserTyping);
-                socket.off("user_stop_typing", handleUserStopTyping);
-            };
-        }, [])
 
         const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
             setMessage(e.target.value)
@@ -664,43 +681,35 @@ useEffect(() => {
                 );
         };
 
-        // const handleReactionRemoved = (reaction: Reaction) => {
-        //      setMessages(prev =>
-        //             prev.map(msg => {
-        //                 if(msg.id !== reaction.message_id){
-        //                     return msg
-        //                 }
-        //                     return {
-        //                         ...msg,
-        //                         reactions: msg.reactions?.filter((r)=>(
-        //                             r.user_id !== reaction.user_id ||
-        //                             r.reaction !== reaction.reaction))
-        //                     };
-        //             })
-        //         );
-        // }
-
-        useEffect(() => {
-            socket.on("reaction_added", handleReactionAdded);
-
-            return () => {
-                socket.off("reaction_added", handleReactionAdded);
-            };
-        }, []);
+        if(isLoading) return(
+            <div className="flex flex-col w-full">
+                <div className="w-full h-12 bg-white justify-end items-center flex text-black gap-1">
+                    <Image
+                        alt = "logout"
+                        src = {logoutImg}
+                        onClick={handleLogout}
+                        className="w-[1.3rem] h-[1.3rem] hover:cursor-pointer mr-[10px]"
+                        />
+                    </div><section></section>
+                    <div className="w-full h-full flex items-center justify-center bg-gray-400">
+                        <div className="w-8 h-8 border-4 border-gray-300 border-t-white rounded-full animate-spin"></div>
+                    </div>
+            </div>
+        )
 
     return(
         <div className="flex w-full h-full">
                 {!selectedChat
                 ? (
                     <div className="flex flex-col w-full">
-                        <div className="w-full h-12 bg-white justify-end items-center flex text-black gap-1">
+                        <header className="w-full h-12 bg-white justify-end items-center flex text-black gap-1">
                             <Image
                                 alt = "logout"
                                 src = {logoutImg}
                                 onClick={handleLogout}
                                 className="w-[1.3rem] h-[1.3rem] hover:cursor-pointer mr-[10px]"
                                 />
-                        </div>
+                        </header>
                         <div className="flex bg-zinc-900 w-full h-full justify-center items-center">
                             Start a conversation
                         </div>
@@ -708,12 +717,22 @@ useEffect(() => {
                 )
                 : (
                     <div className="flex flex-col w-full">
-                        <div className="w-full h-12 bg-white items-center justify-center flex text-black gap-1">
+                        <header className="w-full h-12 bg-white items-center justify-center flex text-black gap-1">
+                            <div className="w-full flex justify-center gap-1">
                             {otherUser?.username || "unknown"}
                                 <span className={isOnline ? "text-green-500" : "text-gray-400"}>
                                 ●
                                 </span>
+                                </div>
+                            <div className="h-12 flex bg-white justify-end items-center text-black gap-1">
+                                <Image
+                                    alt = "logout"
+                                    src = {logoutImg}
+                                    onClick={handleLogout}
+                                    className="w-[1.3rem] h-[1.3rem] hover:cursor-pointer mr-[10px]"
+                                    />
                         </div>
+                        </header>
                         <div onScroll={handleScroll} className="flex flex-col flex-1 overflow-y-auto bg-gray-400">
                           {messages.length === 0 ? (
                             <span>Start messaging</span>

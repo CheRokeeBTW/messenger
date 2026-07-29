@@ -31,6 +31,7 @@ const chatSlice = createSlice({
   initialState: {
     unreadMessages: <UnreadMessages> {},
     chats: [] as Conversation[],
+    isLoadingChats: false,
     // messages: {} as MessagesState,
   },
   reducers: {
@@ -62,24 +63,11 @@ const chatSlice = createSlice({
         const id = action.payload;
         state.unreadMessages[id] = 0;
     },
-    // markMessagesRead: (state, action) => {
-    //   const { conversationId, userId } = action.payload;
-
-    //   const messages = state.messages[conversationId];
-    //   if (!messages) return;
-
-    //   for (const msg of messages) {
-    //     if (!msg.read_by.includes(userId)) {
-    //       msg.read_by.push(userId);
-    //     }
-    //   }
-    // },
-    // setMessages: (state, action) => {
-    //   const { conversationId, messages } = action.payload;
-    //   state.messages[conversationId] = messages;
-    // }
+    setLoadingChats: (state, action) => {
+      state.isLoadingChats = action.payload;
+    }
   },
 });
 
-export const { incrementUnread, clearUnread, setUnread, setLastMessage, setChats } = chatSlice.actions;
+export const { incrementUnread, clearUnread, setUnread, setLastMessage, setChats, setLoadingChats } = chatSlice.actions;
 export default chatSlice.reducer;

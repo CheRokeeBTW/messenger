@@ -91,79 +91,83 @@ export async function getMessages(req, res) {
 
     let query = `
     SELECT
-       m.*,
-      u.username AS sender_name,
+      m.*,
+      sender.username AS sender_name,
+
       COALESCE(
-        json_agg(r.user_id) FILTER (WHERE r.user_id IS NOT NULL),
+        (
+          SELECT json_agg(mr.user_id)
+          FROM message_reads mr
+          WHERE mr.message_id = m.id
+        ),
         '[]'
-      ) AS read_by
+      ) AS read_by,
+
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'file_url', ma.file_url,
+              'file_type', ma.file_type
+            )
+          )
+          FROM message_attachments ma
+          WHERE ma.message_id = m.id
+        ),
+        '[]'
+      ) AS attachments,
+
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'user_id', rx.user_id,
+              'reaction', rx.reaction
+            )
+          )
+          FROM message_reactions rx
+          WHERE rx.message_id = m.id
+        ),
+        '[]'
+      ) AS reactions,
+
+      (
+        SELECT json_build_object(
+          'id', reply.id,
+          'content', reply.content,
+          'sender_id', reply.sender_id,
+          'sender_name', reply_sender.username,
+          'type', reply.type
+        )
+        FROM messages reply
+        JOIN users reply_sender
+          ON reply_sender.id = reply.sender_id
+        WHERE reply.id = m.reply_to
+      ) AS reply
+
     FROM messages m
-    JOIN users u ON u.id = m.sender_id
-    LEFT JOIN message_reads r ON r.message_id = m.id
+
+    JOIN users sender
+      ON sender.id = m.sender_id
+
     WHERE m.conversation_id = $1
-    `;
+  `;
 
-    const values = [conversationId];
+  const values = [conversationId];
 
-    if (cursor) { 
-      query += `AND m.created_at < $2`;
-      values.push(cursor);
-    }
+  if (cursor) {
+    query += ` AND m.created_at < $2`;
+    values.push(cursor);
+  }
 
-    query += `
-      GROUP BY m.id, u.username
-      ORDER BY m.created_at DESC, m.id DESC
-      LIMIT 50
-    `;
+  query += `
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 50
+  `;
 
-    const messages = await pool.query(query, values);
+  const messages = await pool.query(query, values);
 
-    for (const message of messages.rows) {
-      const attachments = await pool.query(
-        `
-        SELECT file_url, file_type
-        FROM message_attachments
-        WHERE message_id = $1
-        `,
-        [message.id]
-      );
-
-    if (message.reply_to) {
-      const reply = await pool.query(
-        `
-        SELECT
-          m.id,
-          m.content,
-          m.sender_id,
-          u.username AS sender_name,
-          m.type
-        FROM messages m
-        JOIN users u ON u.id = m.sender_id
-        WHERE m.id = $1
-        `,
-        [message.reply_to]
-      );
-
-      message.reply = reply.rows[0];
-    }
-
-      message.attachments = attachments.rows;
-
-      const reactions = await pool.query(
-        `
-        SELECT reaction, user_id
-        FROM message_reactions
-        WHERE message_id = $1
-        ORDER BY created_at ASC
-        `,
-        [message.id]
-      );
-
-      message.reactions = reactions.rows
-
-    }
-
-    res.json(messages.rows);
+  res.json(messages.rows);
 
   } catch (error) {
     console.error(error);

@@ -23,7 +23,7 @@ export function socketHandler(io) {
 
       return null;
     }
-// const cookies = parseCookies(socket.handshake.headers.cookie || "");
+
       const token = getCookieValue(
         socket.handshake.headers.cookie,
         "token"
@@ -51,10 +51,6 @@ export function socketHandler(io) {
         socket.join(conversationId);
         console.log(socket.rooms);
       });
-
-      socket.on("add_reaction", (message, userId, reaction) => {
-        
-      })
 
       socket.on("send_message", async ({ conversationId, message, sender }) => {
 
