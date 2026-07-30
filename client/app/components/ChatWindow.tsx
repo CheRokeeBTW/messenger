@@ -74,6 +74,12 @@ type TypingUser = {
     username: string;
 };
 
+type Reaction = {
+    message_id: string;
+    user_id: string;
+    reaction: string;
+};
+
 export default function ChatWindow( {selectedChat} : ChatWindowProps) {
     const [reactionsOpenFor, setIsReactionsOpenFor] = useState<string | null>(null);
     const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -83,26 +89,25 @@ export default function ChatWindow( {selectedChat} : ChatWindowProps) {
     const [isTyping, setIsTyping] = useState<boolean>(false);
     const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const user = useSelector((state: any) => state.auth.user); //remove any
-    // const logout = useSelector((state:any) => state.auth.logout);
+    const user = useSelector((state: RootState) => state.auth.user); //remove any
     const [cursor, setCursor] = useState<string | null>(null);
     const [isFetching, setIsFetching] = useState(false);
     const onlineUsers = useSelector((state: RootState) => state.online.users);
-    const isLoadingChats = useSelector((state: RootState) => state.chat.isLoadingChats);
-    // const chats = useSelector((state: RootState) => state.chat.chats)
     const dispatch = useDispatch();
     const router = useRouter();
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const selectedChatRef = useRef(selectedChat);
+    const [isStickerOpen, setIsStickerOpen] = useState<boolean>(false);
+    const lastMessageRef = useRef<HTMLDivElement>(null);
+    const [isLoading, setIsloading] = useState<boolean>(false);
+
+    if(!user){
+         return null
+    }
+    
     const otherUser = selectedChat?.participants.find(
         (u) => u.id !== user.id  
     );
-    const [isStickerOpen, setIsStickerOpen] = useState<boolean>(false);
-    const [sticker, setSticker] = useState([]);
-    const [search, setSearch] = useState("");
-    const lastMessageRef = useRef<HTMLDivElement>(null);
-    const [date, setDate] = useState<string>("");
-    const [isLoading, setIsloading] = useState<boolean>(false);
 
     useEffect(() => {
         console.log("SETTING UP SOCKET LISTENER");
@@ -659,12 +664,6 @@ console.log("REGISTERING RECEIVE_MESSAGE LISTENER");
 
         const finishedLoading = pendingImages.some(image => image.status === "uploading");
 
-        type Reaction = {
-            message_id: string;
-            user_id: string;
-            reaction: string;
-        }
-
         const handleReactionAdded = (reaction: Reaction) => {
                 setMessages(prev =>
                     prev.map(msg => {
@@ -860,19 +859,19 @@ console.log("REGISTERING RECEIVE_MESSAGE LISTENER");
                                     </div>
                                 )}
                                 <div
-                                    className={`opacity-0 bg-gray-500 text-sm text-white absolute w-[45px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 ${m.sender_id === user.id
+                                    className={`opacity-0 text-sm text-white absolute w-[45px] px-1 p-0.5 rounded-lg group-hover:opacity-100 transition-all top-0 ${m.sender_id === user.id
                                     ? "right-2"
                                     : "left-2"}`}
                                 >
-                                    <div className="flex justify-between">
+                                    <div className="flex justify-between bg-gray-500 w-[45px] rounded-lg">
                                         <button
-                                             onClick={( () => setReplyTo(m) )}
-                                             className="hover:cursor-pointer h-full w-full hover:bg-gray-400"
+                                             onClick={() => setReplyTo(m) }
+                                             className="hover:cursor-pointer h-full w-full hover:bg-gray-400 rounded-lg rounded-r-none"
                                         >
                                             ↩
                                         </button>
                                         <button
-                                        className="hover:bg-gray-400 hover:cursor-pointer"
+                                        className="hover:cursor-pointer h-full w-full hover:bg-gray-400 rounded-lg rounded-l-none"
                                         onClick={ () => {setIsReactionsOpenFor(prev => prev === m.id ? null : m.id)} }
                                         >
                                             🙂

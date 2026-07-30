@@ -165,7 +165,8 @@ export default function Sidebar( {onSelectConversation}: SidebarProps ) {
       </div>
     ))
   ) : (
-    chats.map((chat) => {
+    <div className="h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    {chats.map((chat) => {
       const otherUser = chat.participants.find(
     (u) => u.id !== user.id
   );
@@ -201,7 +202,8 @@ export default function Sidebar( {onSelectConversation}: SidebarProps ) {
           <span className="text mr-1 -gray-400 text-[0.9rem]">{chat.last_message_time ? formatTime(chat.last_message_time) : ""}</span>
         </div>
       </div>
-    )})
+    )})}
+    </div>
   )}
 </div>
     </div>
